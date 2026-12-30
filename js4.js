@@ -1,5 +1,5 @@
 'use strict';
-/* BONKSTORM v3.1 — js4: РЕНДЕР + UI + главный цикл */
+/* BONKSTORM v5.0 — js4: РЕНДЕР + UI + главный цикл */
 (() => {
 const D = B.DATA, BAL = D.BAL, G = B.game;
 const $ = id => document.getElementById(id);
@@ -158,6 +158,39 @@ const R = B.render = {
     }
     c.restore();
   },
+  bot(c, b, t) {
+    c.save();
+    c.strokeStyle = b.color; c.globalAlpha = b.down ? .3 : .55; c.lineWidth = 2;
+    c.beginPath(); c.ellipse(b.x, b.y + 8, 17, 7, 0, 0, B.TAU); c.stroke();
+    c.globalAlpha = 1;
+    if (b.down) {
+      c.globalAlpha = .5;
+      this.hero(c, b.hero, b.x, b.y + 6, .85, t, b.face, false);
+      c.globalAlpha = 1;
+      c.strokeStyle = '#ff4655'; c.lineWidth = 3;
+      c.beginPath(); c.arc(b.x, b.y - 8, 20, 0, B.TAU); c.stroke();
+      if (b.revive > 0) {
+        c.strokeStyle = '#7dff3f'; c.lineWidth = 4;
+        c.beginPath(); c.arc(b.x, b.y - 8, 20, -Math.PI / 2, -Math.PI / 2 + B.TAU * B.clamp(b.revive / BAL.botReviveTime, 0, 1)); c.stroke();
+      }
+      c.fillStyle = '#ffb3bc'; c.font = '900 10px Rubik,sans-serif'; c.textAlign = 'center';
+      c.fillText('ПОДНИМИ', b.x, b.y - 34);
+    } else {
+      if (b.iframe > 0 && Math.sin(t * 26) > 0) c.globalAlpha = .6;
+      this.hero(c, b.hero, b.x, b.y, 1.0, b.bob, b.face, true);
+      c.globalAlpha = 1;
+      if (b.flash > 0) {
+        c.globalCompositeOperation = 'lighter'; c.globalAlpha = b.flash * .6;
+        c.fillStyle = '#fff'; c.beginPath(); c.arc(b.x, b.y - 18, 17, 0, B.TAU); c.fill();
+        c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1;
+      }
+      c.fillStyle = 'rgba(8,5,16,.85)'; c.fillRect(b.x - 15, b.y - 48, 30, 4);
+      c.fillStyle = b.color; c.fillRect(b.x - 15, b.y - 48, 30 * B.clamp(b.hp / b.maxhp, 0, 1), 4);
+      c.fillStyle = b.color; c.font = '700 9px Rubik,sans-serif'; c.textAlign = 'center';
+      c.fillText(b.name, b.x, b.y - 52);
+    }
+    c.restore();
+  },
   enemy(c, e, t) {
     const col = G.loc.ecol[e.type] || '#fff';
     const p = G.player || { x: e.x + 1, y: e.y };
@@ -291,6 +324,13 @@ const R = B.render = {
       c.strokeRect(-BAL.worldR, -BAL.worldR, BAL.worldR * 2, BAL.worldR * 2);
       c.globalAlpha = 1;
     }
+    /* приманка эхо-волны — только земля, без новой геометрии существ */
+    if (G.echo) {
+      c.strokeStyle = '#8b5cf6'; c.globalAlpha = .28 + .12 * Math.sin(t * 8); c.lineWidth = 3;
+      c.setLineDash([10, 8]); c.lineDashOffset = -t * 50;
+      c.beginPath(); c.arc(G.echo.x, G.echo.y, BAL.echoR, 0, B.TAU); c.stroke();
+      c.setLineDash([]); c.globalAlpha = 1;
+    }
     for (const tg of G.telegraphs) {
       const k = B.clamp(tg.t / tg.dur, 0, 1), pulse = .14 + .09 * Math.sin(t * 20);
       c.save();
@@ -346,6 +386,7 @@ const R = B.render = {
     for (const e of ents) shadow(e.x, e.y, e.r);
     for (const tr of G.turrets) shadow(tr.x, tr.y, 12);
     for (const mn of G.minions) shadow(mn.x, mn.y, 10);
+    for (const bo of G.bots) shadow(bo.x, bo.y, 12);
     if (G.player && G.mode !== 'menu') shadow(G.player.x, G.player.y, 15);
     if (G.boss) shadow(G.boss.x, G.boss.y, G.boss.r);
     const list = [];
@@ -355,6 +396,7 @@ const R = B.render = {
     for (const d of G.drops) if (d.kind === 'chest') list.push({ y: d.y, k: 4, o: d });
     for (const tr of G.turrets) list.push({ y: tr.y, k: 6, o: tr });
     for (const mn of G.minions) list.push({ y: mn.y, k: 7, o: mn });
+    for (const bo of G.bots) list.push({ y: bo.y, k: 8, o: bo });
     if (G.player && G.mode !== 'menu') list.push({ y: G.player.y, k: 2, o: G.player });
     if (G.boss) list.push({ y: G.boss.y, k: 3, o: G.boss });
     if (G.portal) list.push({ y: G.portal.y + 20, k: 5, o: G.portal });
@@ -375,6 +417,12 @@ const R = B.render = {
           c.globalCompositeOperation = 'source-over';
         }
         c.globalAlpha = 1;
+        if (G.combo >= 5) {
+          c.globalCompositeOperation = 'lighter'; c.globalAlpha = .18 + .1 * Math.sin(t * 9);
+          const s = 60 + Math.min(60, G.combo);
+          c.drawImage(B.glow('#ffb02e'), p.x - s / 2, p.y - 20 - s / 2, s, s);
+          c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1;
+        }
       }
       else if (it.k === 3) this.boss(c, it.o, t);
       else if (it.k === 4) {
@@ -426,13 +474,14 @@ const R = B.render = {
         c.fillStyle = '#10b981'; c.fillRect(-8, -24, 16 * B.clamp(m.hp / m.maxhp, 0, 1), 3);
         c.restore();
       }
+      else if (it.k === 8) this.bot(c, it.o, t);
     }
     for (const sl of G.slashes) {
       const k = B.clamp(sl.t / sl.ttl, 0, 1);
       const cur = sl.ang - sl.arc / 2 + sl.arc * Math.min(1, k * 1.4);
       const a0 = Math.max(sl.ang - sl.arc / 2, cur - sl.arc * .5);
       c.save(); c.globalAlpha = 1 - k;
-      c.fillStyle = sl.wide ? 'rgba(190,240,255,.5)' : 'rgba(255,214,140,.55)';
+      c.fillStyle = sl.ally ? 'rgba(160,255,200,.45)' : (sl.wide ? 'rgba(190,240,255,.5)' : 'rgba(255,214,140,.55)');
       c.beginPath(); c.arc(sl.x, sl.y - 14, sl.range, a0, cur); c.arc(sl.x, sl.y - 14, sl.range - 30, cur, a0, true); c.closePath(); c.fill();
       c.strokeStyle = 'rgba(255,255,255,.9)'; c.lineWidth = 3;
       c.beginPath(); c.arc(sl.x, sl.y - 14, sl.range - 3, Math.max(a0, cur - .5), cur); c.stroke();
@@ -490,8 +539,8 @@ const R = B.render = {
           c.fillStyle = '#e9d5ff'; c.beginPath(); c.moveTo(9, 0); c.lineTo(-4, -3.4); c.lineTo(-4, 3.4); c.closePath(); c.fill();
           c.strokeStyle = '#a855f7'; c.lineWidth = 2; c.beginPath(); c.moveTo(-9, 0); c.lineTo(-4, 0); c.stroke();
         } else {
-          c.strokeStyle = '#e8faff'; c.lineWidth = 3; c.beginPath(); c.moveTo(-11, 0); c.lineTo(8, 0); c.stroke();
-          c.fillStyle = '#3fd9ff'; c.beginPath(); c.moveTo(12, 0); c.lineTo(4, -4); c.lineTo(4, 4); c.closePath(); c.fill();
+          c.strokeStyle = s.ally ? '#c8ffd8' : '#e8faff'; c.lineWidth = 3; c.beginPath(); c.moveTo(-11, 0); c.lineTo(8, 0); c.stroke();
+          c.fillStyle = s.ally ? '#7dff3f' : '#3fd9ff'; c.beginPath(); c.moveTo(12, 0); c.lineTo(4, -4); c.lineTo(4, 4); c.closePath(); c.fill();
         }
         c.restore();
       }
@@ -539,6 +588,7 @@ const R = B.render = {
       const targets = [];
       if (G.portal) targets.push({ x: G.portal.x, y: G.portal.y, c: '#ffb02e', label: 'ПОРТАЛ' });
       for (const e of G.enemies) if (e.elite || e.mini) targets.push({ x: e.x, y: e.y, c: '#ff3fa4', label: e.mini ? 'СТРАЖ' : 'ЭЛИТА' });
+      for (const bo of G.bots) if (bo.down) targets.push({ x: bo.x, y: bo.y, c: '#7dff3f', label: bo.name });
       for (const tg of targets) {
         const px = (tg.x - cam.x) * cam.z + v.w / 2, py = (tg.y - cam.y) * cam.z + v.h / 2;
         if (px > 40 && px < v.w - 40 && py > 70 && py < v.h - 40) continue;
@@ -563,13 +613,21 @@ const R = B.render = {
 
 /* ============================ UI ============================ */
 const U = B.ui = {
-  el: {}, acc: 0, portraits: [],
+  el: {}, acc: 0, portraits: [], achQ: [], achT: 0,
   init() {
-    const ids = ['hud','xpfill','lvlbadge','heroicon','heroname','hpfill','hptext','locname','timer','phasechip','goldv','killv','speedbtn','sndbtn','pausebtn','bossbar','bossname','bossfill','bosspips','buildrow','dashui','dashring','announce','joybase','joyknob','dashbtn','menu','menusnd','records','heroes','locs','diffs','startbtn','campgold','camp','resetbtn','levelup','lutitle','lusub','cards','rerollbtn','pause','pausebuild','pausespeed','pausesnd','resumebtn','restartbtn','menubtn','end','endicon','endtitle','endsub','endstats','endbtns','fade','cheatstoggle','cheats','closecheats','cheatslist','cheatbadge'];
+    const ids = ['hud','xpfill','lvlbadge','heroicon','heroname','hpfill','hptext','locname','timer','phasechip','goldv','killv','speedbtn','sndbtn','pausebtn','bossbar','bossname','bossfill','bosspips','buildrow','dashui','dashring','announce','joybase','joyknob','dashbtn','menu','menusnd','records','copybuild','achbtn','achmodal','achgrid','achclose','achcount','achfill','achtoast','achtoasticon','achtoastname','heroes','locs','diffs','dailybtn','dailyinfo','cursebtn','botminus','botplus','botcount','botinfo','startbtn','buildchip','buildclear','campgold','camp','resetbtn','levelup','lutitle','lusub','cards','rerollbtn','pause','pausebuild','pausespeed','pausesnd','resumebtn','restartbtn','menubtn','end','endicon','endtitle','endsub','endstats','endmemory','endbtns','fade','cheatstoggle','cheats','closecheats','cheatslist','cheatbadge','curse','curseicon','cursename','cursedesc','cursereward','curseaccept','cursedecline','cursereroll'];
     for (const id of ids) this.el[id] = $(id);
     if (window.matchMedia && matchMedia('(pointer:coarse)').matches) document.body.classList.add('touch');
-    this.buildHeroes(); this.buildLocs(); this.buildDiffs(); this.buildCamp(); this.buildRecords(); this.buildPauseSpeed(); this.buildCheats();
-    this.el.startbtn.onclick = () => { B.audio.ensure(); B.audio.play('ui'); G.startRun(G.sel.hero, G.sel.loc, G.sel.diff); };
+    try {
+      const m = location.hash.match(/b=([^&]+)/);
+      if (m) {
+        const p = G.parseCode(decodeURIComponent(m[1]));
+        if (p) { G.sel.hero = p.hero; G.sel.loc = Math.min(p.loc, Math.max(0, B.save.unlocked - 1)); G.pendingBuild = p.build; }
+      }
+    } catch (e) {}
+    this.buildHeroes(); this.buildLocs(); this.buildDiffs(); this.buildCamp(); this.buildRecords();
+    this.buildPauseSpeed(); this.buildCheats(); this.buildAch(); this.syncBots();
+    this.el.startbtn.onclick = () => this.startGame();
     this.el.pausebtn.onclick = () => { B.audio.play('ui'); G.pause(); };
     this.el.resumebtn.onclick = () => { B.audio.play('ui'); G.resume(); };
     this.el.restartbtn.onclick = () => { B.audio.play('ui'); G.restart(); };
@@ -583,34 +641,112 @@ const U = B.ui = {
       B.save.speed = G.speed; B.persist(); this.syncSpeed(); B.audio.play('ui');
     };
     this.el.resetbtn.onclick = () => {
-      if (!confirm('Сбросить весь прогресс: золото, лагерь, локации и рекорды?')) return;
+      if (!confirm('Сбросить весь прогресс: золото, лагерь, кузню, локации, достижения и рекорды?')) return;
       const muted = B.audio.muted;
       try { localStorage.removeItem('bonkstorm_v1'); } catch (e) {}
       B.save = B.defaults(); B.save.muted = muted; B.persist();
-      G.sel.diff = 1; G.sel.loc = 0; G.speed = 1;
-      this.buildLocs(); this.buildDiffs(); this.buildCamp(); this.buildRecords(); this.syncSpeed(); this.syncSound();
+      G.sel.diff = 1; G.sel.loc = 0; G.sel.bots = 0; G.speed = 1;
+      this.buildLocs(); this.buildDiffs(); this.buildCamp(); this.buildRecords(); this.buildAch();
+      this.syncSpeed(); this.syncSound(); this.syncBots();
       B.audio.play('ui');
     };
     this.el.dashbtn.addEventListener('pointerdown', e => { e.stopPropagation(); B.input.dash = true; });
     this.el.cheatstoggle.onclick = () => { this.buildCheats(); this.el.cheats.classList.remove('hidden'); B.audio.play('ui'); };
     this.el.closecheats.onclick = () => { this.el.cheats.classList.add('hidden'); B.audio.play('ui'); };
-    this.syncSound(); this.syncSpeed();
+    this.el.achbtn.onclick = () => { this.buildAch(); this.el.achmodal.classList.remove('hidden'); B.audio.play('ui'); };
+    this.el.achclose.onclick = () => { this.el.achmodal.classList.add('hidden'); B.audio.play('ui'); };
+    this.el.curseaccept.onclick = () => G.acceptCurse();
+    this.el.cursedecline.onclick = () => G.declineCurse();
+    this.el.cursereroll.onclick = () => G.rerollCurse();
+    this.el.dailybtn.onclick = () => {
+      G.sel.daily = !G.sel.daily;
+      if (G.sel.daily) { G.sel.loc = 0; G.sel.diff = 1; }
+      B.audio.play('ui'); this.syncDaily(); this.buildLocs(); this.buildDiffs(); this.syncBuildChip(); this.syncBots();
+    };
+    this.el.cursebtn.onclick = () => { G.sel.curse = !G.sel.curse; B.audio.play('ui'); this.syncDaily(); };
+    this.el.botminus.onclick = () => { G.sel.bots = B.clamp(G.sel.bots - 1, 0, 4); B.save.bots = G.sel.bots; B.persist(); B.audio.play('ui'); this.syncBots(); };
+    this.el.botplus.onclick = () => { G.sel.bots = B.clamp(G.sel.bots + 1, 0, 4); B.save.bots = G.sel.bots; B.persist(); B.audio.play('ui'); this.syncBots(); };
+    this.el.copybuild.onclick = () => {
+      const code = G.lastCode || (G.sel.hero + '|' + (D.HEROES.find(h => h.id === G.sel.hero) || D.HEROES[0]).weapon + ':1||' + G.sel.loc);
+      this.copyText(this.shareUrl(code));
+    };
+    this.el.buildclear.onclick = () => {
+      G.pendingBuild = null;
+      try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+      this.syncBuildChip(); B.audio.play('ui');
+    };
+    this.syncSound(); this.syncSpeed(); this.syncDaily(); this.syncBuildChip(); this.syncAchCount();
     B.input.onAction = code => {
       const cheatsOpen = !this.el.cheats.classList.contains('hidden');
+      const achOpen = !this.el.achmodal.classList.contains('hidden');
       if (code === 'Escape' || code === 'KeyP') {
         if (cheatsOpen) { this.el.cheats.classList.add('hidden'); return; }
+        if (achOpen) { this.el.achmodal.classList.add('hidden'); return; }
         if (G.mode === 'run') G.pause(); else if (G.mode === 'pause') G.resume();
       } else if (code === 'KeyM') { B.audio.ensure(); B.audio.setMuted(!B.audio.muted); }
-      else if (G.mode === 'levelup' && ['Digit1','Digit2','Digit3','Numpad1','Numpad2','Numpad3'].includes(code)) {
+      else if ((G.mode === 'levelup' || G.mode === 'rune') && ['Digit1','Digit2','Digit3','Numpad1','Numpad2','Numpad3'].includes(code)) {
         G.applyCard(parseInt(code.slice(-1), 10) - 1);
-      } else if (code === 'Enter' && !cheatsOpen) {
+      } else if (code === 'Enter' && !cheatsOpen && !achOpen) {
         B.audio.ensure();
-        if (G.mode === 'menu') G.startRun(G.sel.hero, G.sel.loc, G.sel.diff);
+        if (G.mode === 'menu') this.startGame();
+        else if (G.mode === 'curse') G.acceptCurse();
         else if (G.mode === 'over') G.restart();
         else if (G.mode === 'win') G.nextLocation();
       }
     };
     document.addEventListener('visibilitychange', () => { if (document.hidden && G.mode === 'run') G.pause(); });
+  },
+  startGame() {
+    B.audio.ensure(); B.audio.play('ui');
+    const opts = { daily: G.sel.daily };
+    if (!G.sel.daily && G.pendingBuild) { opts.build = G.pendingBuild; G.pendingBuild = null; }
+    G.startRun(G.sel.hero, G.sel.loc, G.sel.diff, opts);
+    this.syncBuildChip();
+  },
+  shareUrl(code) {
+    try { if (location.protocol.indexOf('http') === 0) return location.origin + location.pathname + '#b=' + code; } catch (e) {}
+    return '#b=' + code;
+  },
+  copyText(txt) {
+    const done = () => this.announce('📋 Код билда скопирован<small>вставь в пост или другу — ссылка повторит сборку</small>', 'good');
+    const fallback = () => {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = txt; document.body.appendChild(ta); ta.select();
+        document.execCommand('copy'); ta.remove(); done();
+      } catch (e) { this.announce('Не удалось скопировать 😔', 'danger'); }
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(done, fallback);
+    else fallback();
+  },
+  syncBots() {
+    const n = G.sel.daily ? 0 : G.sel.bots;
+    this.el.botcount.textContent = String(n);
+    this.el.botminus.disabled = G.sel.daily || G.sel.bots <= 0;
+    this.el.botplus.disabled = G.sel.daily || G.sel.bots >= 4;
+    if (G.sel.daily) { this.el.botinfo.innerHTML = 'В ежедневном забеге отряд отключён — все условия равны.'; return; }
+    if (!n) { this.el.botinfo.innerHTML = 'Одиночный забег. Добавь до <b>4 помощников</b> — они сами бьют врагов, а павших можно поднять, встав рядом.'; return; }
+    const names = D.BOTS.slice(0, n).map(b => b.name).join(', ');
+    this.el.botinfo.innerHTML = 'Отряд: <b>' + names + '</b><br>Павшего подними, встав рядом на ' + BAL.botReviveTime.toFixed(1) + ' с (или сам встанет через ' + BAL.botDownTime + ' с).';
+  },
+  syncDaily() {
+    const t = B.dailyToday(), d = B.dailyLoad();
+    this.el.dailybtn.textContent = G.sel.daily ? '🗓️ Ежедневный: ВКЛ' : '🗓️ Ежедневный: ВЫКЛ';
+    this.el.dailybtn.classList.toggle('daily-on', G.sel.daily);
+    this.el.cursebtn.classList.toggle('curse-on', G.sel.curse);
+    this.el.cursebtn.textContent = G.sel.curse ? '🕯️ Проклятие: гарантировано' : '🕯️ Рискнуть проклятием';
+    this.el.cursebtn.disabled = G.sel.daily;
+    const best = (d.seed === t.seed && d.best.lvl)
+      ? 'лучший сегодня: ур.' + d.best.lvl + ' • ' + d.best.kills + ' 💀 • ' + d.best.locs + ' 🗺️'
+      : 'сегодня ещё никто не играл — будь первым';
+    const E = D.ECHOES[t.seed % D.ECHOES.length];
+    this.el.dailyinfo.innerHTML = 'Сид дня <b>#' + t.seed + '</b> (' + t.label + ', МСК) • ' + best +
+      '<br>Эхо дня: <b>' + E.icon + ' ' + E.name + '</b> — ' + E.desc + ' (только обычные забеги).' +
+      '<br>Ежедневный: Руины, Обычный, без лагеря/кузни/читов/отряда. Рекорд дня — в отдельном слоте.';
+  },
+  syncBuildChip() {
+    const show = !!G.pendingBuild && !G.sel.daily && G.mode === 'menu';
+    this.el.buildchip.classList.toggle('hidden', !show);
   },
   buildCheats() {
     const wrap = this.el.cheatslist; wrap.innerHTML = '';
@@ -627,9 +763,29 @@ const U = B.ui = {
     }
   },
   syncCheatBadge() {
-    const on = Object.keys(G.cheats).some(k => G.cheats[k]);
+    const on = !G.daily && Object.keys(G.cheats).some(k => G.cheats[k]);
     this.el.cheatbadge.classList.toggle('hidden', !on);
   },
+  buildAch() {
+    const wrap = this.el.achgrid; wrap.innerHTML = '';
+    let n = 0;
+    for (const a of D.ACHIEVEMENTS) {
+      const on = !!B.save.ach[a.id]; if (on) n++;
+      const div = document.createElement('div');
+      div.className = 'achit' + (on ? ' on' : '');
+      div.innerHTML = '<div class="ai">' + (on ? a.icon : '🔒') + '</div><div><div class="an">' + a.name + '</div><div class="ad">' + a.desc + '</div></div>';
+      wrap.appendChild(div);
+    }
+    this.el.achcount.textContent = n + ' / ' + D.ACHIEVEMENTS.length;
+    this.el.achfill.style.width = (n / D.ACHIEVEMENTS.length * 100) + '%';
+  },
+  syncAchCount() {
+    let n = 0;
+    for (const a of D.ACHIEVEMENTS) if (B.save.ach[a.id]) n++;
+    this.el.achbtn.textContent = '🏅 Достижения ' + n + '/' + D.ACHIEVEMENTS.length;
+    if (!this.el.achmodal.classList.contains('hidden')) this.buildAch();
+  },
+  achToast(a) { this.achQ.push(a); },
   buildHeroes() {
     const wrap = this.el.heroes; wrap.innerHTML = ''; this.portraits = [];
     for (const h of D.HEROES) {
@@ -652,12 +808,13 @@ const U = B.ui = {
   buildLocs() {
     const wrap = this.el.locs; wrap.innerHTML = '';
     D.LOCATIONS.forEach((l, i) => {
-      const locked = i + 1 > B.save.unlocked;
-      if (locked && G.sel.loc === i) G.sel.loc = 0;
+      const dailyLock = G.sel.daily && i > 0;
+      const locked = (i + 1 > B.save.unlocked) || dailyLock;
+      if (locked && G.sel.loc === i && !dailyLock) G.sel.loc = 0;
       const div = document.createElement('div');
-      div.className = 'loc' + (G.sel.loc === i ? ' on' : '') + (locked ? ' lock' : '');
-      div.innerHTML = '<div class="li">' + (locked ? '🔒' : l.icon) + '</div><div><div class="ln">' + l.name + '</div>' +
-        '<div class="ld">' + (locked ? 'победите босса предыдущей' : l.boss.name + ' • ' + B.fmt(l.dur)) + '</div></div>';
+      div.className = 'loc' + (G.sel.loc === i && !dailyLock ? ' on' : '') + (locked ? ' lock' : '');
+      const note = dailyLock ? 'ежедневный старт — только Руины' : (i + 1 > B.save.unlocked ? 'победите босса предыдущей' : l.boss.name + ' • ' + B.fmt(l.dur));
+      div.innerHTML = '<div class="li">' + (locked ? '🔒' : l.icon) + '</div><div><div class="ln">' + l.name + '</div><div class="ld">' + note + '</div></div>';
       if (!locked) div.onclick = () => { G.sel.loc = i; B.audio.play('ui'); this.buildLocs(); };
       wrap.appendChild(div);
     });
@@ -668,6 +825,7 @@ const U = B.ui = {
       const b = document.createElement('button'); b.type = 'button';
       b.className = G.sel.diff === i ? 'on' : '';
       b.textContent = d.icon + ' ' + d.n;
+      b.disabled = G.sel.daily && i !== 1;
       b.onclick = () => { G.sel.diff = i; B.save.diff = i; B.persist(); B.audio.play('ui'); this.buildDiffs(); };
       wrap.appendChild(b);
     });
@@ -675,23 +833,29 @@ const U = B.ui = {
   buildCamp() {
     this.el.campgold.textContent = '🪙 ' + B.save.gold;
     const wrap = this.el.camp; wrap.innerHTML = '';
-    for (const m of D.META) {
-      const lvl = B.save.meta[m.id] | 0, maxed = lvl >= m.max, cost = D.META_COST(lvl);
+    const mkRow = (icon, name, desc, lvl, max, cost, onBuy) => {
       const div = document.createElement('div'); div.className = 'camp-it';
       let pips = '';
-      for (let i = 0; i < m.max; i++) pips += '<i class="' + (i < lvl ? 'on' : '') + '"></i>';
-      div.innerHTML = '<div class="ci">' + m.icon + '</div><div class="cb"><div class="cn">' + m.n + '</div>' +
-        '<div class="cd">' + m.d + '</div><div class="pips">' + pips + '</div></div>';
+      for (let i = 0; i < max; i++) pips += '<i class="' + (i < lvl ? 'on' : '') + '"></i>';
+      div.innerHTML = '<div class="ci">' + icon + '</div><div class="cb"><div class="cn">' + name + '</div><div class="cd">' + desc + '</div><div class="pips">' + pips + '</div></div>';
       const btn = document.createElement('button'); btn.type = 'button';
+      const maxed = lvl >= max;
       btn.className = 'buy' + (maxed ? ' max' : '');
       btn.textContent = maxed ? 'МАКС' : '🪙 ' + cost;
       btn.disabled = maxed || B.save.gold < cost;
-      btn.onclick = () => {
-        if (maxed || B.save.gold < cost) return;
-        B.save.gold -= cost; B.save.meta[m.id] = lvl + 1; B.persist();
-        B.audio.play('coin'); this.buildCamp();
-      };
+      btn.onclick = () => { if (maxed || B.save.gold < cost) return; B.save.gold -= cost; onBuy(); B.persist(); B.audio.play('coin'); this.buildCamp(); };
       div.appendChild(btn); wrap.appendChild(div);
+    };
+    for (const m of D.META) {
+      const lvl = B.save.meta[m.id] | 0;
+      mkRow(m.icon, m.n, m.d, lvl, m.max, D.META_COST(lvl), () => { B.save.meta[m.id] = lvl + 1; });
+    }
+    const head = document.createElement('div'); head.className = 'forgehead';
+    head.textContent = '⚒️ Кузня — вечная заточка оружия (+5% урона за уровень)';
+    wrap.appendChild(head);
+    for (const id in D.WEAPONS) {
+      const w = D.WEAPONS[id], lvl = B.save.forge[id] | 0;
+      mkRow(w.icon, w.name, '+5% урона за уровень (сейчас +' + Math.round(lvl * D.FORGE_STEP * 100) + '%)', lvl, D.FORGE_MAX, D.META_COST(lvl), () => { B.save.forge[id] = lvl + 1; });
     }
   },
   buildRecords() {
@@ -716,22 +880,38 @@ const U = B.ui = {
   },
   showMenu() {
     this.el.menu.classList.remove('hidden');
-    for (const id of ['hud','levelup','pause','end','dashbtn','cheats']) this.el[id].classList.add('hidden');
+    for (const id of ['hud','levelup','pause','end','dashbtn','cheats','curse','achmodal']) this.el[id].classList.add('hidden');
     this.hideBossBar(); this.joyHide();
-    this.buildCamp(); this.buildLocs(); this.buildRecords();
+    this.buildCamp(); this.buildLocs(); this.buildDiffs(); this.buildRecords(); this.buildAch();
+    this.syncDaily(); this.syncBuildChip(); this.syncBots(); this.syncAchCount();
   },
   showRun() {
     this.el.menu.classList.add('hidden');
-    for (const id of ['levelup','pause','end','cheats']) this.el[id].classList.add('hidden');
+    for (const id of ['levelup','pause','end','cheats','achmodal']) this.el[id].classList.add('hidden');
     this.el.hud.classList.remove('hidden');
     if (document.body.classList.contains('touch')) this.el.dashbtn.classList.remove('hidden');
     const h = D.HEROES.find(x => x.id === G.heroId) || D.HEROES[0];
     this.el.heroicon.textContent = h.icon; this.el.heroname.textContent = h.name;
     this.syncCheatBadge(); this.updateBuildRow(); this.syncSpeed();
   },
+  showCurse() {
+    const c = G.curseOffer; if (!c) return;
+    this.el.curseicon.textContent = c.icon;
+    this.el.cursename.textContent = c.name;
+    this.el.cursedesc.textContent = c.desc;
+    this.el.cursereward.textContent = 'Награда: ' + c.rt;
+    this.el.cursereroll.textContent = '🎲 Другое (−1 реролл) · ' + G.rerolls;
+    this.el.cursereroll.disabled = G.rerolls <= 0;
+    this.el.curse.classList.remove('hidden');
+  },
+  hideCurse() { this.el.curse.classList.add('hidden'); },
   showPause() {
     this.el.pause.classList.remove('hidden');
     const rows = [];
+    if (G.combo > 0) rows.push('<div>⚡ Жар <span>×' + G.combo + ' — золото и опыт +' + Math.round(G.combo * BAL.comboMul * 100) + '%</span></div>');
+    if (G.echoDay) rows.push('<div>' + G.echoDay.icon + ' Эхо дня: ' + G.echoDay.name + ' <span>' + G.echoDay.desc + '</span></div>');
+    if (G.curse) rows.push('<div>' + G.curse.icon + ' Проклятие: ' + G.curse.name + ' <span><b class="minus">' + G.curse.desc + '</b> • ' + G.curse.rt + '</span></div>');
+    if (G.rune) rows.push('<div>' + G.rune.icon + ' Руна: ' + G.rune.name + ' <span><b class="plus">' + G.rune.desc + '</b></span></div>');
     for (const w of G.weapons) {
       const d = D.WEAPONS[w.id];
       rows.push('<div>' + (w.evolved ? '🌟' : d.icon) + ' ' + (w.evolved ? d.evoName : d.name) + ' <span>— ур. ' + w.lvl + (w.bonus ? ' (+' + Math.round(w.bonus * 100) + '% урона)' : '') + '</span></div>');
@@ -740,26 +920,31 @@ const U = B.ui = {
       const st = G.pass[p.id];
       if (st) rows.push('<div>' + p.icon + ' ' + p.n + ' <span>×' + st.n + ' — ' + p.d(st.v) + '</span></div>');
     }
+    for (const r of G.relics) rows.push('<div>' + r.icon + ' ' + r.name + ' <span><b class="plus">' + r.plus + '</b> • <b class="minus">' + r.minus + '</b></span></div>');
     if (G.minions.length) rows.push('<div>💀 Скелеты <span>×' + G.minions.length + '</span></div>');
+    for (const b of G.bots) rows.push('<div>🤝 ' + b.name + ' <span>' + (b.down ? 'пал — подними его' : Math.ceil(b.hp) + '/' + b.maxhp + ' HP') + '</span></div>');
     this.el.pausebuild.innerHTML = rows.join('') || '<div><span>Сборка пока пуста</span></div>';
     this.buildPauseSpeed();
   },
   hidePause() { this.el.pause.classList.add('hidden'); },
   showLevelUp() {
     this.el.levelup.classList.remove('hidden');
-    this.el.lutitle.textContent = G.chestMode ? '🎁 СУНДУК ЭЛИТЫ' : '⬆️ УРОВЕНЬ ' + G.level + '!';
-    this.el.lusub.textContent = G.chestMode ? 'Эпическая добыча — выберите одно улучшение' : 'Сферы опыта шепчут… выберите одно улучшение';
+    const rune = G.cardMode === 'rune';
+    this.el.lutitle.textContent = rune ? '🪬 РУНА ЛОКАЦИИ' : (G.chestMode ? '🎁 СУНДУК ЭЛИТЫ' : '⬆️ УРОВЕНЬ ' + G.level + '!');
+    this.el.lusub.textContent = rune ? G.loc.icon + ' ' + G.loc.name + ' — дар действует до конца локации'
+      : (G.chestMode ? 'Эпическая добыча — выберите одно улучшение' : 'Сферы опыта шепчут… выберите одно улучшение');
     const wrap = this.el.cards; wrap.innerHTML = '';
     G.cards.forEach((card, i) => {
-      const Rr = D.RARITIES[card.rar];
+      const Rr = D.RARITIES[card.rar] || D.RARITIES[0];
       const div = document.createElement('div');
-      div.className = 'card r' + card.rar;
+      div.className = 'card r' + card.rar + (card.t === 'relic' ? ' relic' : '') + (card.t === 'rune' ? ' rune' : '');
       div.innerHTML = '<span class="ckey">' + (i + 1) + '</span><div class="cicon">' + card.icon + '</div>' +
         '<div class="cname">' + card.name + '</div><div class="clvl">' + card.lvlText + '</div>' +
-        '<div class="cdesc">' + card.desc + '</div><span class="crar">' + Rr.name + '</span>';
+        '<div class="cdesc">' + card.desc + '</div><span class="crar">' + (card.rarName || Rr.name) + '</span>';
       div.onclick = () => G.applyCard(i);
       wrap.appendChild(div);
     });
+    this.el.rerollbtn.classList.toggle('hidden', rune);
     this.el.rerollbtn.textContent = '🎲 Реролл ×' + G.rerolls;
     this.el.rerollbtn.disabled = G.rerolls <= 0;
   },
@@ -772,29 +957,40 @@ const U = B.ui = {
     this.el.endicon.textContent = win ? '🏆' : '💀';
     this.el.endtitle.textContent = win ? 'ЛОКАЦИЯ ПРОЙДЕНА!' : 'ЗАБЕГ ОКОНЧЕН';
     this.el.endtitle.style.color = win ? 'var(--acid)' : 'var(--red)';
-    this.el.endsub.textContent = cheated ? '👾 Режим читов: золото и рекорды не сохраняются'
-      : (win ? D.WIN_LINES[Math.min(G.locIdx, D.WIN_LINES.length - 1)] : B.pick(D.DEATH_LINES));
+    if (G.daily) {
+      const d = B.dailyLoad();
+      this.el.endsub.innerHTML = '🗓️ Ежедневный #' + G.dailySeed + ' • попыток сегодня: ' + d.plays +
+        '<br>Лучший сегодня: ур.' + d.best.lvl + ' • ' + d.best.kills + ' убийств • ' + d.best.locs + ' локаций';
+    } else {
+      this.el.endsub.textContent = cheated ? '👾 Режим читов: золото и рекорды не сохраняются'
+        : (win ? D.WIN_LINES[Math.min(G.locIdx, D.WIN_LINES.length - 1)] : B.pick(D.DEATH_LINES));
+    }
     const st = [
       ['⏱️', B.fmt(G.totalTime), 'время забега', ''],
       ['⬆️', G.level, 'уровень', ''],
       ['💀', G.kills, 'убийств', ''],
       ['🪙', G.gold, cheated ? 'золота (не в банк)' : 'золота → в лагерь', 'gold'],
       ['🗺️', G.locsDone, 'локаций пройдено', ''],
-      [D.DIFFS[G.diff].icon, D.DIFFS[G.diff].n, 'сложность', '']
+      ['🔁', G.loop, 'петля', ''],
+      ['⚡', '×' + G.bestCombo, 'лучший Жар', 'heat'],
+      [G.bots.length ? '🤝' : '👤', G.bots.length ? G.bots.length : 'соло', 'отряд', ''],
+      G.daily ? ['🗓️', '#' + G.dailySeed, 'сид дня', ''] : [D.DIFFS[G.diff].icon, D.DIFFS[G.diff].n, 'сложность', '']
     ];
     this.el.endstats.innerHTML = st.map(s => '<div class="est ' + s[3] + '"><b>' + s[0] + ' ' + s[1] + '</b><span>' + s[2] + '</span></div>').join('');
+    const mem = ['⚔️ сломано клинков: <b>' + G.swordsBroken + '</b>',
+      '🧲 серия подборов: <b>' + G.longestPick + '</b>',
+      '👑 первый удар по боссу: <b>' + G.firstHitBoss + '%</b>'];
+    if (G.relics.length) mem.push('🎭 реликвий: <b>' + G.relics.length + '</b>');
+    this.el.endmemory.innerHTML = 'Память забега — ' + mem.join(' · ');
     const btns = this.el.endbtns; btns.innerHTML = '';
     const mk = (label, cls, fn) => {
       const b = document.createElement('button'); b.type = 'button'; b.className = 'btn ' + cls;
       b.textContent = label; b.onclick = () => { B.audio.play('ui'); fn(); }; btns.appendChild(b);
     };
-    if (win) {
-      mk(G.locIdx < D.LOCATIONS.length - 1 ? '➡️ Следующая локация' : '🔁 Петля +1 (сложнее, ×золото)', 'primary', () => G.nextLocation());
-      mk('🏕️ В лагерь', 'ghost', () => G.toMenu());
-    } else {
-      mk('🔁 Ещё раз', 'primary', () => G.restart());
-      mk('🏕️ В меню', 'ghost', () => G.toMenu());
-    }
+    if (win) mk(G.locIdx < D.LOCATIONS.length - 1 ? '➡️ Следующая локация' : '🔁 Петля +1 (сложнее, ×золото)', 'primary', () => G.nextLocation());
+    else mk('🔁 Ещё раз', 'primary', () => G.restart());
+    mk('📋 Скопировать код билда', 'ghost', () => this.copyText(this.shareUrl(G.lastCode)));
+    mk('🏕️ В меню', 'ghost', () => G.toMenu());
   },
   showBossBar(bd) {
     this.el.bossbar.classList.remove('hidden');
@@ -805,6 +1001,7 @@ const U = B.ui = {
   bossPhase(ph) { Array.prototype.forEach.call(this.el.bosspips.children, (p, i) => p.classList.toggle('on', i <= ph)); },
   updateBuildRow() {
     let html = '';
+    if (G.combo >= 2) html += '<div class="bitem heat" title="Жар: множитель золота и опыта">⚡×' + G.combo + '</div>';
     for (const w of G.weapons) {
       const d = D.WEAPONS[w.id];
       html += '<div class="bitem" title="' + (w.evolved ? d.evoName : d.name) + ' — ур. ' + w.lvl + '">' + (w.evolved ? '🌟' : d.icon) + '<i>' + w.lvl + '</i></div>';
@@ -813,6 +1010,9 @@ const U = B.ui = {
       const st = G.pass[p.id];
       if (st) html += '<div class="bitem pas" title="' + p.n + ' ×' + st.n + '">' + p.icon + '<i>' + st.n + '</i></div>';
     }
+    if (G.relics.length) html += '<div class="bitem relicitem" title="Реликвии: ' + G.relics.map(r => r.name).join(', ') + '">🎭<i>' + G.relics.length + '</i></div>';
+    if (G.curse) html += '<div class="bitem curseitem" title="' + G.curse.name + ': ' + G.curse.desc + '">' + G.curse.icon + '</div>';
+    if (G.rune) html += '<div class="bitem runeitem" title="' + G.rune.name + ': ' + G.rune.desc + '">' + G.rune.icon + '</div>';
     this.el.buildrow.innerHTML = html;
     G.buildDirty = false;
   },
@@ -843,6 +1043,19 @@ const U = B.ui = {
       c.fillStyle = 'rgba(0,0,0,.35)'; c.beginPath(); c.ellipse(55, 92, 24, 8, 0, 0, B.TAU); c.fill();
       R.hero(c, p.id, 55, 90, 1.5, t, 1, true);
     }
+    /* очередь тостов достижений */
+    this.achT -= dt;
+    if (this.achT <= 0) {
+      if (this.achQ.length) {
+        const a = this.achQ.shift();
+        this.el.achtoasticon.textContent = a.icon;
+        this.el.achtoastname.textContent = a.name;
+        this.el.achtoast.classList.remove('hidden');
+        this.achT = 3.2;
+      } else if (!this.el.achtoast.classList.contains('hidden')) {
+        this.el.achtoast.classList.add('hidden');
+      }
+    }
     this.el.fade.style.opacity = G.transition ? String(1 - Math.abs(G.transition.t / G.transition.dur - .5) * 2) : '0';
     if (!G.player || G.mode === 'menu') return;
     const p = G.player, S = G.stats;
@@ -863,18 +1076,24 @@ const U = B.ui = {
     this.el.hptext.textContent = Math.ceil(p.hp) + '/' + S.maxhp;
     this.el.goldv.textContent = G.gold;
     this.el.killv.textContent = G.kills;
-    this.el.locname.textContent = G.loc.name + (G.loop ? ' • Петля +' + G.loop : '');
+    this.el.locname.textContent = G.loc.name + (G.daily ? ' • 🗓️ #' + G.dailySeed : '') + (G.loop ? ' • Петля +' + G.loop : '');
     const tm = this.el.timer;
     if (G.phase === 'field') {
-      const left = (G.cheats.fastportal ? 5 : G.loc.dur) - G.time;
+      const left = ((!G.daily && G.cheats.fastportal) ? 5 : G.loc.dur) - G.time;
       tm.textContent = '🌀 портал через ' + B.fmt(left); tm.classList.remove('hot');
     } else if (G.phase === 'portal') { tm.textContent = '🌀 ПОРТАЛ ОТКРЫТ — найдите его!'; tm.classList.add('hot'); }
     else if (G.phase === 'boss') { tm.textContent = '👑 ФИНАЛЬНЫЙ БОСС'; tm.classList.add('hot'); }
     else { tm.textContent = '🏆 ПОБЕДА!'; tm.classList.remove('hot'); }
-    this.el.phasechip.textContent = G.phase === 'boss'
-      ? D.DIFFS[G.diff].n + ' • фаза ' + ((G.boss ? G.boss.phase : 2) + 1)
-      : 'Волна ' + (G.dir.waveIdx + 1) + ' • ' + D.DIFFS[G.diff].n;
-    if (G.buildDirty) this.updateBuildRow();
+    const bits = [G.phase === 'boss' ? 'фаза ' + ((G.boss ? G.boss.phase : 2) + 1) : 'Волна ' + (G.dir.waveIdx + 1)];
+    if (G.combo > 1) bits.push('⚡ Жар ×' + G.combo);
+    if (G.echoDay) bits.push(G.echoDay.icon);
+    if (G.curse) bits.push(G.curse.icon);
+    if (G.rune) bits.push(G.rune.icon);
+    if (G.echo) bits.push('🌊');
+    if (G.bots.length) bits.push('🤝' + G.bots.filter(b => !b.down).length + '/' + G.bots.length);
+    bits.push(D.DIFFS[G.diff].n);
+    this.el.phasechip.textContent = bits.join(' · ');
+    if (G.buildDirty || G.combo > 1) this.updateBuildRow();
   }
 };
 
@@ -894,12 +1113,14 @@ function frame(now) {
   const dt = Math.min(.05, Math.max(0, (now - last) / 1000));
   last = now;
   if (G.mode === 'run') {
-    let rem = dt * G.speed, guard = 0;
-    while (rem > 1e-4 && G.mode === 'run' && guard++ < 8) {
-      const step = Math.min(rem, 1 / 60);
-      G.update(step);
-      rem -= step;
+    if (G.daily) B.seedOn();
+    G.acc = Math.min(.25, G.acc + dt * G.speed);
+    let guard = 0;
+    while (G.acc >= 1 / 60 && G.mode === 'run' && guard++ < 8) {
+      G.update(1 / 60);
+      G.acc -= 1 / 60;
     }
+    if (G.daily) B.seedOff();
   } else if (G.mode === 'menu') G.updateDemo(dt);
   else B.fx.update(dt);
   G.hurtFlash = Math.max(0, G.hurtFlash - dt * 2.2);

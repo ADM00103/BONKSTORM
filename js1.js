@@ -1,6 +1,8 @@
 'use strict';
-/* BONKSTORM v3.1 — js1: ядро (утилиты, сохранение, ввод, звук, эффекты) */
+/* BONKSTORM v5.0 — js1: ядро (утилиты, сохранение, ввод, звук, эффекты, сид дня) */
 const B = window.BONK = {};
+const MR = Math.random;            /* оригинальный Math.random — звук/визуал, НЕ потребляет сид боя */
+B.MR = MR;
 B.TAU = Math.PI * 2;
 B.rand  = (a, b) => a + Math.random() * (b - a);
 B.randi = (a, b) => Math.floor(a + Math.random() * (b - a + 1));
@@ -15,9 +17,19 @@ B.rng = seed => { let t = seed >>> 0; return () => { t += 0x6D2B79F5; let r = Ma
 B.rr = (c, x, y, w, h, r) => { r = Math.min(r, Math.abs(w) / 2, Math.abs(h) / 2); c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); };
 B.cap = (arr, obj, max) => { if (arr.length >= max) arr.shift(); arr.push(obj); return obj; };
 
+/* ---------- сид боя ---------- */
+B._srand = null;
+B.seedStart = seed => { B._srand = B.rng((seed >>> 0) || 1); };
+B.seedOn  = () => { if (B._srand) Math.random = B._srand; };
+B.seedOff = () => { Math.random = MR; };
+
 /* ---------- сохранение ---------- */
 const SAVE_KEY = 'bonkstorm_v1';
-B.defaults = () => ({ gold: 0, meta: { hp: 0, dmg: 0, spd: 0, mag: 0, luck: 0, rer: 0 }, unlocked: 1, best: { lvl: 0, kills: 0, locs: 0 }, muted: false, diff: 1, speed: 1 });
+B.defaults = () => ({
+  gold: 0, meta: { hp: 0, dmg: 0, spd: 0, mag: 0, luck: 0, rer: 0 }, forge: {}, unlocked: 1,
+  best: { lvl: 0, kills: 0, locs: 0 }, muted: false, diff: 1, speed: 1, bots: 0, ach: {},
+  stats: { runs: 0, kills: 0, bosses: 0, gold: 0, heroes: {}, daily: 0, curses: 0, curseWins: 0, runes: 0, flawless: 0, coop4: 0, coopWins: 0, loopMax: 0, comboMax: 0 }
+});
 B.save = (() => {
   const d = B.defaults();
   try {
@@ -26,15 +38,37 @@ B.save = (() => {
       Object.assign(d, s);
       d.meta = Object.assign(B.defaults().meta, s.meta || {});
       d.best = Object.assign(B.defaults().best, s.best || {});
+      d.stats = Object.assign(B.defaults().stats, s.stats || {});
+      d.stats.heroes = Object.assign({}, (s.stats && s.stats.heroes) || {});
+      d.forge = Object.assign({}, s.forge || {});
+      d.ach = Object.assign({}, s.ach || {});
       d.gold = Math.max(0, d.gold | 0);
       d.unlocked = B.clamp(d.unlocked | 0, 1, 6);
       d.diff = B.clamp(d.diff | 0, 0, 2);
+      d.bots = B.clamp(d.bots | 0, 0, 4);
       if (![1, 1.5, 2].includes(d.speed)) d.speed = 1;
     }
   } catch (e) {}
   return d;
 })();
 B.persist = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(B.save)); } catch (e) {} };
+
+/* ---------- ежедневный забег: отдельный ключ, календарный день МСК ---------- */
+B.DAILY_KEY = 'bonkstorm_daily_v1';
+B.dailyToday = () => {
+  let label;
+  try { label = new Date().toLocaleDateString('ru-RU', { timeZone: 'Europe/Moscow' }); }
+  catch (e) { label = new Date().toLocaleDateString('ru-RU'); }
+  const p = label.split('.').map(Number);
+  const seed = (p[2] || 2026) * 10000 + (p[1] || 1) * 100 + (p[0] || 1);
+  return { label, seed };
+};
+B.daySeed = () => B.dailyToday().seed;
+B.dailyLoad = () => {
+  try { const s = JSON.parse(localStorage.getItem(B.DAILY_KEY)); if (s && s.best) return s; } catch (e) {}
+  return { date: '', seed: 0, plays: 0, best: { lvl: 0, kills: 0, locs: 0, gold: 0 } };
+};
+B.dailySave = o => { try { localStorage.setItem(B.DAILY_KEY, JSON.stringify(o)); } catch (e) {} };
 
 /* ---------- холст ---------- */
 B.view = {
@@ -145,7 +179,7 @@ B.audio = {
     const t = when || this.ctx.currentTime;
     const n = Math.max(1, Math.floor(this.ctx.sampleRate * dur));
     const buf = this.ctx.createBuffer(1, n, this.ctx.sampleRate), d = buf.getChannelData(0);
-    for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
+    for (let i = 0; i < n; i++) d[i] = (MR() * 2 - 1) * (1 - i / n);
     const s = this.ctx.createBufferSource(); s.buffer = buf;
     const f = this.ctx.createBiquadFilter(); f.type = type || 'lowpass';
     f.frequency.setValueAtTime(Math.max(30, f0 || 1200), t);
@@ -162,13 +196,13 @@ B.audio = {
     const t = this.ctx.currentTime;
     switch (name) {
       case 'ui':    this.tone('square', 1300, 900, .05, .12); break;
-      case 'hit':   this.tone('square', B.rand(160, 220), 70, .07, .15); this.noise(.05, .09, 2500, 600); break;
+      case 'hit':   this.tone('square', 160 + MR() * 60, 70, .07, .15); this.noise(.05, .09, 2500, 600); break;
       case 'pop':   this.tone('sine', 320, 80, .12, .2); break;
       case 'slash': this.noise(.14, .22, 3200, 500, 'bandpass'); break;
       case 'shoot': this.noise(.08, .13, 4000, 1200, 'highpass'); break;
       case 'fire':  this.tone('sawtooth', 320, 110, .18, .15); this.noise(.15, .11, 900, 300); break;
       case 'boom':  this.noise(.35, .38, 1400, 120); this.tone('sine', 130, 40, .3, .38); break;
-      case 'zap':   this.tone('square', B.rand(900, 1400), 200, .1, .13); this.tone('sawtooth', 2400, 300, .08, .07); break;
+      case 'zap':   this.tone('square', 900 + MR() * 500, 200, .1, .13); this.tone('sawtooth', 2400, 300, .08, .07); break;
       case 'frost': this.tone('triangle', 500, 1400, .25, .15); this.noise(.2, .07, 5000, 2000, 'highpass'); break;
       case 'pick': {
         if (now - this.comboT > 450) this.combo = 0;
@@ -187,6 +221,10 @@ B.audio = {
       case 'roar':  this.tone('sawtooth', 80, 32, .9, .45); this.noise(.8, .35, 500, 80); break;
       case 'portal':[392, 523, 659, 784, 1046].forEach((f, i) => this.tone('sine', f, f * 1.02, .5, .15, t + i * .09)); break;
       case 'chest': [880, 1108, 1318].forEach((f, i) => this.tone('square', f, f, .1, .11, t + i * .06)); break;
+      case 'ach':   [784, 988, 1318].forEach((f, i) => this.tone('triangle', f, f, .3, .18, t + i * .08)); break;
+      case 'curse': this.tone('sawtooth', 150, 60, .6, .3); this.tone('sine', 90, 45, .7, .2); break;
+      case 'rune':  [523, 784, 1046].forEach((f, i) => this.tone('sine', f, f * 1.01, .4, .15, t + i * .07)); break;
+      case 'revive':[440, 660, 880].forEach((f, i) => this.tone('triangle', f, f, .2, .16, t + i * .06)); break;
       case 'win':   [523, 659, 784, 1046, 1318, 1568].forEach((f, i) => this.tone('triangle', f, f, .35, .2, t + i * .1)); break;
       case 'dead':  [392, 311, 233, 155].forEach((f, i) => this.tone('sawtooth', f, f * .97, .4, .18, t + i * .16)); this.noise(.7, .25, 800, 100, 'lowpass', t); break;
     }
@@ -194,7 +232,7 @@ B.audio = {
   mhat(t, g) {
     const len = Math.max(1, Math.floor(this.ctx.sampleRate * .04));
     const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate), d = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+    for (let i = 0; i < len; i++) d[i] = (MR() * 2 - 1) * (1 - i / len);
     const n = this.ctx.createBufferSource(); n.buffer = buf;
     const f = this.ctx.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 6000;
     const gn = this.ctx.createGain(); gn.gain.value = g;
@@ -213,8 +251,8 @@ B.audio = {
         this.tone('triangle', f, f, spb * 3.2, .5, t, this.musG);
         if (M.dark) this.tone('sawtooth', f / 2, f / 2, spb * 3.5, .2, t, this.musG);
       }
-      if (M.arp && s % 2 === 1 && Math.random() < M.arp) {
-        const f = M.root * 2 * M.scale[(Math.random() * M.scale.length) | 0];
+      if (M.arp && s % 2 === 1 && MR() < M.arp) {
+        const f = M.root * 2 * M.scale[(MR() * M.scale.length) | 0];
         this.tone(M.wave || 'sine', f, f, spb * 1.6, .22, t, this.musG);
       }
       if (M.hat && s % 2 === 0) this.mhat(t, s % 8 === 4 ? .09 : .045);

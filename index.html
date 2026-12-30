@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<title>BONKSTORM v3.1 — рогалик-выживание с автоатакой</title>
-<meta name="description" content="BONKSTORM — браузерный рогалик-выживание: автоатака, 6 героев, 6 локаций, боссы, эволюции оружия и режим читов.">
-<meta property="og:title" content="BONKSTORM v3.1">
-<meta property="og:description" content="Выживай, качайся, побеждай боссов. 6 героев, 6 локаций, God Mode.">
+<title>BONKSTORM v5.0 — рогалик-выживание с автоатакой</title>
+<meta name="description" content="BONKSTORM — браузерный рогалик-выживание: автоатака, 6 героев, 6 локаций, боссы, эволюции, реликвии, проклятия, руны, кооп-боты, 30 достижений и ежедневный забег.">
+<meta property="og:title" content="BONKSTORM v5.0">
+<meta property="og:description" content="Жар-комбо, эхо дня, проклятия, руны локаций, отряд из 4 ботов и 30 достижений.">
 <meta property="og:type" content="website">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b0716'/%3E%3Cpath d='M32 10l6 14 14 6-14 6-6 14-6-14-14-6 14-6z' fill='%23ffb02e'/%3E%3C/svg%3E">
@@ -56,6 +56,7 @@
 </div>
 
 <div id="announce"></div>
+<div id="achtoast" class="hidden"><span id="achtoasticon">🏅</span><div><b>Достижение открыто</b><div id="achtoastname">—</div></div></div>
 <div id="joybase" class="hidden"><div id="joyknob"></div></div>
 <button id="dashbtn" class="hidden" type="button">💨</button>
 
@@ -65,9 +66,13 @@
   <button id="cheatstoggle" class="chip btn cheat-btn" type="button">👾 ЧИТЫ</button>
   <div class="menu-scroll">
     <header class="m-head">
-      <h1 class="logo">BONK<span>STORM</span> <small>v3.1</small></h1>
-      <p class="tagline">Рогалик-выживание • автоатака • 6 героев • 6 локаций • эволюции</p>
-      <div id="records" class="records">🏆 Рекорд: —</div>
+      <h1 class="logo">BONK<span>STORM</span> <small>v5.0</small></h1>
+      <p class="tagline">Автоатака • 6 героев • 6 локаций • Жар-комбо • проклятия и руны • отряд ботов</p>
+      <div class="rec-row">
+        <div id="records" class="records">🏆 Рекорд: —</div>
+        <button id="achbtn" class="chip btn" type="button">🏅 Достижения 0/30</button>
+        <button id="copybuild" class="chip btn" type="button" title="Скопировать код последней сборки">📋 Код билда</button>
+      </div>
     </header>
     <div class="m-grid">
       <section class="m-col">
@@ -77,18 +82,32 @@
         <div id="locs" class="locs"></div>
         <h2 class="sec">🎚️ Сложность</h2>
         <div id="diffs" class="seg"></div>
+        <div class="cooprow">
+          <span class="cooplabel">🤝 Отряд</span>
+          <button id="botminus" class="stepbtn" type="button">−</button>
+          <span id="botcount" class="coopcount">0</span>
+          <button id="botplus" class="stepbtn" type="button">+</button>
+          <div id="botinfo" class="dailyinfo"></div>
+        </div>
+        <div class="daily-row">
+          <button id="dailybtn" class="chip btn" type="button">🗓️ Ежедневный: ВЫКЛ</button>
+          <button id="cursebtn" class="chip btn" type="button">🕯️ Рискнуть проклятием</button>
+          <div id="dailyinfo" class="dailyinfo"></div>
+        </div>
         <button id="startbtn" class="btn primary big" type="button">⚔️ В БОЙ</button>
+        <div id="buildchip" class="buildchip hidden">📋 Сборка из кода применится при старте <button id="buildclear" class="linkbtn" type="button">✕ убрать</button></div>
         <div class="howto">
           <div>🕹️ <b>WASD / стрелки</b> — движение (на телефоне джойстик слева)</div>
           <div>⚔️ Атака — <b>автоматическая</b>. Ваша задача — выживать и собирать лут</div>
           <div>💨 <b>Space / Shift</b> — рывок с неуязвимостью</div>
-          <div>✨ Оружие 5 ур. + нужный пассив = <b>ЭВОЛЮЦИЯ</b></div>
-          <div>🌀 Дождитесь портала → войдите → победите босса → новая локация</div>
+          <div>⚡ <b>Жар</b> — подбирайте лут без пауз и урона: множитель золота и опыта растёт</div>
+          <div>🎭 Реликвия — «дар и цена» • 🕯️ Проклятие — риск за награду • 🪬 Руна — дар локации</div>
+          <div>🤝 Павшего помощника поднимите, встав рядом на пару секунд</div>
         </div>
       </section>
       <aside class="m-col camp">
         <h2 class="sec">🏕️ Лагерь <span id="campgold" class="goldbig">🪙 0</span></h2>
-        <p class="campnote">Золото из забегов тратится на вечные улучшения для всех героев.</p>
+        <p class="campnote">Золото из забегов тратится на вечные улучшения и кузню оружия.</p>
         <div id="camp" class="campgrid"></div>
         <button id="resetbtn" class="linkbtn" type="button">сбросить весь прогресс</button>
       </aside>
@@ -105,15 +124,43 @@
         <a href="https://max.ru/channel_mebru" target="_blank" rel="noopener">MAX</a> •
         <a href="https://t.me/rssmeb" target="_blank" rel="noopener">Telegram</a>
       </div>
-      <div class="copy">BONKSTORM v3.1 • HTML5 Canvas • GitHub Pages</div>
+      <div class="copy">BONKSTORM v5.0 • HTML5 Canvas • GitHub Pages</div>
     </footer>
+  </div>
+</div>
+
+<div id="achmodal" class="screen modal hidden">
+  <div class="mbox">
+    <h2>🏅 ДОСТИЖЕНИЯ</h2>
+    <p class="lusub"><span id="achcount">0 / 30</span> открыто • прогресс сохраняется между забегами</p>
+    <div class="achbar"><div id="achfill"></div></div>
+    <div id="achgrid" class="achgrid"></div>
+    <div class="pausebtns"><button id="achclose" class="btn ghost" type="button">Закрыть</button></div>
+  </div>
+</div>
+
+<div id="curse" class="screen modal hidden">
+  <div class="mbox small cursebox">
+    <div id="curseicon" class="curseicon">🕯️</div>
+    <h2>ПРОКЛЯТИЕ ЗАБЕГА</h2>
+    <p class="lusub">Хаос предлагает сделку. Прими изъян — получи награду.</p>
+    <div class="cursecard">
+      <div id="cursename" class="cursename">—</div>
+      <div id="cursedesc" class="cursedesc">—</div>
+      <div id="cursereward" class="cursereward">—</div>
+    </div>
+    <div class="pausebtns">
+      <button id="curseaccept" class="btn primary" type="button">🕯️ Принять проклятие</button>
+      <button id="cursereroll" class="btn ghost" type="button">🎲 Другое (−1 реролл)</button>
+      <button id="cursedecline" class="btn ghost" type="button">Отказаться</button>
+    </div>
   </div>
 </div>
 
 <div id="cheats" class="screen modal hidden">
   <div class="mbox small">
     <h2>👾 ПАНЕЛЬ БОГА</h2>
-    <p class="lusub">Читы включаются до старта. Забеги с читами не сохраняют золото и рекорды.</p>
+    <p class="lusub">Читы включаются до старта. Забеги с читами не сохраняют золото и рекорды. В ежедневном читы не действуют.</p>
     <div id="cheatslist" class="cheatslist"></div>
     <div class="pausebtns"><button id="closecheats" class="btn ghost" type="button">Закрыть</button></div>
   </div>
@@ -152,6 +199,7 @@
     <h2 id="endtitle">ЗАБЕГ ОКОНЧЕН</h2>
     <p id="endsub" class="lusub">…</p>
     <div id="endstats" class="endstats"></div>
+    <div id="endmemory" class="endmemory"></div>
     <div class="end-promo">
       <p>Понравилось? Заходи на наши площадки 👇</p>
       <div class="promo-links">

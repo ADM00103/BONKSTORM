@@ -1,5 +1,5 @@
 'use strict';
-/* BONKSTORM v3.1 — js2: ДАННЫЕ И БАЛАНС (всё тюнится здесь) */
+/* BONKSTORM v5.0 — js2: ДАННЫЕ И БАЛАНС (всё тюнится здесь) */
 B.DATA = {
   RARITIES: [
     { id: 'common',    name: 'Обычная',     c: '#9fb4c8', w: 62, m: 1 },
@@ -21,6 +21,13 @@ B.DATA = {
       passiveName: 'Оверклок', passiveDesc: '+25% урона по боссам.', traits: { bossDmg: .25 } },
     { id: 'necro', name: 'Некромант', tag: 'Призыв • миньоны', icon: '🩸', hp: 100, spd: 200, weapon: 'summon', color: '#10b981', color2: '#6ee7b7',
       passiveName: 'Жнец', passiveDesc: 'Убийства дают +1 к макс. HP (до +30).', traits: { vampirism: 1 } }
+  ],
+  /* Кооп: 1–4 бота-помощника. kind melee — рубит дугой, ranged — стреляет. */
+  BOTS: [
+    { name: 'Вектор',  hero: 'archer',   color: '#3fae6a', kind: 'ranged', shot: 'arrow' },
+    { name: 'Искра',   hero: 'mage',     color: '#8b5cf6', kind: 'ranged', shot: 'fire' },
+    { name: 'Кремень', hero: 'knight',   color: '#ffb02e', kind: 'melee',  shot: 'arrow' },
+    { name: 'Полынь',  hero: 'shadow',   color: '#a855f7', kind: 'ranged', shot: 'dagger' }
   ],
   WEAPONS: {
     sword: { name: 'Клинок Бонка', icon: '🗡️', desc: 'Рубящая дуга, отбрасывает врагов.', evoReq: 'dmg', evoName: 'Клинок Тысячи Истин', lv: [
@@ -75,6 +82,74 @@ B.DATA = {
     { id: 'thorns',    n: 'Шипы Возмездия',    icon: '🌵', base: 10, max: 5, d: v => `Отражает ${v} урона атакующему` },
     { id: 'revive',    n: 'Второе дыхание',    icon: '😇', base: 1,  max: 1, d: v => `Один раз спасает от смерти (+50% HP)` }
   ],
+  /* РЕЛИКВИИ: дар и цена. Минус только игровой, не золото. */
+  RELICS: [
+    { id: 'bloodpact', name: 'Кровавый договор', icon: '🩸', plus: { s: 'dmg',   v: 25,  t: '+25% урона' },            minus: { s: 'hp',    v: -25, t: '−25 макс. HP' } },
+    { id: 'chrono',    name: 'Хроно-якорь',      icon: '⏳', plus: { s: 'haste', v: 20,  t: '+20% скорость атаки' },   minus: { s: 'spd',   v: -12, t: '−12% скорость бега' } },
+    { id: 'stormmag',  name: 'Магнитная буря',   icon: '🧲', plus: { s: 'mag',   v: 60,  t: '+60% радиус подбора' },   minus: { s: 'dmg',   v: -10, t: '−10% урона' } },
+    { id: 'turtle',    name: 'Панцирь черепахи', icon: '🐢', plus: { s: 'armor', v: 3,   t: '+3 брони' },              minus: { s: 'spd',   v: -15, t: '−15% скорость бега' } },
+    { id: 'lens',      name: 'Линза хаоса',      icon: '🔍', plus: { s: 'crit',  v: 15,  t: '+15% шанс крита' },       minus: { s: 'area',  v: -15, t: '−15% область атак' } },
+    { id: 'idol',      name: 'Жадный идол',      icon: '🗿', plus: { s: 'xp',    v: 30,  t: '+30% опыта' },            minus: { s: 'mag',   v: -20, t: '−20% радиус подбора' } },
+    { id: 'clover',    name: 'Клевер разлома',   icon: '🍀', plus: { s: 'luck',  v: 25,  t: '+25% удачи' },            minus: { s: 'haste', v: -10, t: '−10% скорость атаки' } },
+    { id: 'vampseal',  name: 'Вампирская печать',icon: '🦇', plus: { s: 'regen', v: 15,  t: '+1.5 HP/сек' },           minus: { s: 'dmg',   v: -12, t: '−12% урона' } },
+    { id: 'titanring', name: 'Титановый обруч',  icon: '💍', plus: { s: 'hp',    v: 40,  t: '+40 макс. HP' },          minus: { s: 'mag',   v: -15, t: '−15% радиус подбора' } },
+    { id: 'stormsign', name: 'Штормовой знак',   icon: '🌪️', plus: { s: 'area',  v: 25,  t: '+25% область атак' },     minus: { s: 'armor', v: -1,  t: '−1 брони' } }
+  ],
+  /* ЭХО ДНЯ: один модификатор на всех, только обычные забеги. Баннер, не баланс. */
+  ECHOES: [
+    { id: 'coin',  icon: '🪙', name: 'Монетный дождь', desc: 'Элиты чаще роняют вторую монету',     s: 'coin', v: .10 },
+    { id: 'spark', icon: '✨', name: 'Искра опыта',    desc: 'Первый подбор в волне даёт +1 опыт',  s: 'xp1',  v: 1 },
+    { id: 'wind',  icon: '🌬️', name: 'Тёплый ветер',   desc: '+3% скорость бега',                   s: 'spd',  v: .03 },
+    { id: 'stone', icon: '🪨', name: 'Гулкий камень',  desc: '+5% радиус подбора',                  s: 'mag',  v: .05 },
+    { id: 'ember', icon: '🔥', name: 'Тлеющий след',   desc: '+2% урона',                           s: 'dmg',  v: .02 },
+    { id: 'vein',  icon: '💰', name: 'Тихая жила',     desc: '+4% золота',                          s: 'gold', v: .04 }
+  ],
+  /* ПРОКЛЯТИЯ: выбор при входе в забег. Награда — реролл или опыт. */
+  CURSES: [
+    { id: 'cd',   icon: '🐌', name: 'Ржавый механизм', desc: 'Перезарядка одного оружия ×2',      reward: 'reroll', rt: '+1 реролл в этом забеге' },
+    { id: 'gold', icon: '🕳️', name: 'Дырявый кошель',  desc: '−10% золота с волновых врагов',     reward: 'xp',     rt: '+5% опыта в этом забеге' },
+    { id: 'hp',   icon: '🩸', name: 'Кровь врага',     desc: '+8% HP всем врагам',                reward: 'reroll', rt: '+1 реролл в этом забеге' },
+    { id: 'boss', icon: '🛡️', name: 'Щит босса',       desc: 'Первый удар по боссу −15%',         reward: 'xp',     rt: '+5% опыта в этом забеге' }
+  ],
+  /* РУНЫ: одна на локацию, живёт до конца локации. */
+  RUNES: [
+    { id: 'mag',  icon: '🧲', name: 'Руна притяжения',    desc: '+20% радиус подбора на этой локации' },
+    { id: 'boss', icon: '🗡️', name: 'Руна первого удара', desc: 'Первый удар по боссу +30% урона' },
+    { id: 'wave', icon: '💚', name: 'Руна восстановления',desc: 'При смене волны +20% потерянного HP' }
+  ],
+  /* 30 ДОСТИЖЕНИЙ. test(G, S): G — состояние забега, S — вечная статистика. */
+  ACHIEVEMENTS: [
+    { id: 'first_blood', icon: '🩸', name: 'Первый бонк',      desc: 'Убей первого врага',                 test: (G, S) => S.kills >= 1 },
+    { id: 'kill100',     icon: '💀', name: 'Сотня',            desc: '100 убийств за забег',               test: G => G.kills >= 100 },
+    { id: 'kill400',     icon: '☠️', name: 'Четыре сотни',     desc: '400 убийств за забег',               test: G => G.kills >= 400 },
+    { id: 'lvl10',       icon: '⬆️', name: 'Десятка',          desc: 'Достигни 10 уровня',                 test: G => G.level >= 10 },
+    { id: 'lvl20',       icon: '🔟', name: 'Двадцатка',        desc: 'Достигни 20 уровня',                 test: G => G.level >= 20 },
+    { id: 'lvl30',       icon: '🏅', name: 'Тридцатка',        desc: 'Достигни 30 уровня',                 test: G => G.level >= 30 },
+    { id: 'combo20',     icon: '⚡', name: 'Жар ×20',          desc: 'Набери комбо подбора 20',            test: G => G.bestCombo >= 20 },
+    { id: 'combo50',     icon: '🔥', name: 'Жар ×50',          desc: 'Набери комбо подбора 50',            test: G => G.bestCombo >= 50 },
+    { id: 'streak75',    icon: '🧲', name: 'Серия 75',         desc: '75 подборов подряд без урона',       test: G => G.longestPick >= 75 },
+    { id: 'gold300',     icon: '🪙', name: 'Три сотни',        desc: '300 золота за забег',                test: G => G.gold >= 300 },
+    { id: 'gold1000',    icon: '💰', name: 'Казна',            desc: '1000 золота за забег',               test: G => G.gold >= 1000 },
+    { id: 'evolve1',     icon: '🌟', name: 'Эволюция',         desc: 'Эволюционируй оружие',               test: G => G.weapons.some(w => w.evolved) },
+    { id: 'evolve3',     icon: '✨', name: 'Три эволюции',     desc: '3 эволюции за один забег',           test: G => G.weapons.filter(w => w.evolved).length >= 3 },
+    { id: 'relic3',      icon: '🎭', name: 'Коллекционер',     desc: 'Собери 3 реликвии за забег',         test: G => G.relics.length >= 3 },
+    { id: 'relic6',      icon: '🃏', name: 'Полная рука',      desc: 'Собери 6 реликвий за забег',         test: G => G.relics.length >= 6 },
+    { id: 'curse_take',  icon: '🕯️', name: 'Проклятый',        desc: 'Прими проклятие забега',             test: (G, S) => S.curses >= 1 },
+    { id: 'curse_win',   icon: '🦇', name: 'Проклятая победа', desc: 'Пройди локацию с проклятием',        test: (G, S) => S.curseWins >= 1 },
+    { id: 'rune_take',   icon: '🪬', name: 'Рунный знак',      desc: 'Прими руну локации',                 test: (G, S) => S.runes >= 1 },
+    { id: 'boss1',       icon: '👑', name: 'Цареубийца',       desc: 'Победи первого босса',               test: (G, S) => S.bosses >= 1 },
+    { id: 'boss5',       icon: '🏰', name: 'Пять корон',       desc: 'Победи 5 боссов',                    test: (G, S) => S.bosses >= 5 },
+    { id: 'loc3',        icon: '🗺️', name: 'Три земли',        desc: '3 локации за один забег',            test: G => G.locsDone >= 3 },
+    { id: 'loc6',        icon: '🌍', name: 'Все земли',        desc: '6 локаций за один забег',            test: G => G.locsDone >= 6 },
+    { id: 'loop1',       icon: '🔁', name: 'Петля',            desc: 'Войди в петлю +1',                   test: G => G.loop >= 1 },
+    { id: 'loop3',       icon: '♾️', name: 'Тройная петля',    desc: 'Дойди до петли +3',                  test: G => G.loop >= 3 },
+    { id: 'flawless',    icon: '🛡️', name: 'Неприкасаемый',    desc: 'Пройди локацию без урона',           test: (G, S) => S.flawless >= 1 },
+    { id: 'coop4',       icon: '🤝', name: 'Отряд',            desc: 'Начни забег с 4 помощниками',        test: (G, S) => S.coop4 >= 1 },
+    { id: 'coop_win',    icon: '🫂', name: 'Плечом к плечу',   desc: 'Пройди локацию с помощниками',       test: (G, S) => S.coopWins >= 1 },
+    { id: 'daily_play',  icon: '🗓️', name: 'Ежедневник',       desc: 'Сыграй ежедневный забег',            test: (G, S) => S.daily >= 1 },
+    { id: 'forge5',      icon: '⚒️', name: 'Кузнец',           desc: 'Заточи оружие до 5 в кузне',         test: () => Object.keys(B.save.forge || {}).some(k => (B.save.forge[k] | 0) >= 5) },
+    { id: 'allhero',     icon: '🎪', name: 'Все герои',        desc: 'Сыграй каждым из 6 героев',          test: (G, S) => Object.keys(S.heroes || {}).length >= 6 }
+  ],
   ENEMIES: {
     slime:  { hp: 22, sp: 70,  dmg: 8,  xp: 1, r: 14, gold: .14, mass: 1 },
     imp:    { hp: 13, sp: 150, dmg: 6,  xp: 1, r: 11, gold: .14, mass: .7 },
@@ -127,14 +202,25 @@ B.DATA = {
     { id: 'rer',  n: 'Второй шанс', icon: '🎲', d: '+1 реролл в каждом забеге',  max: 5 }
   ],
   META_COST: l => Math.round(40 * Math.pow(l + 1, 1.7)),
+  FORGE_MAX: 5, FORGE_STEP: .05,
   BAL: {
     xpNeed: l => Math.floor(6 + 4 * l + Math.pow(l, 1.55)),
     enemyCap: 130, gemCap: 260, coinCap: 220, worldR: 1300, arenaR: 520, portalDist: 720,
     elites: [45, 105], minis: [60, 120], waves: [30, 60, 90, 120],
     dashCd: 2.2, dashT: .16, dashSp: 620, playerR: 16, pickupR: 24,
     baseRerolls: 3, weaponSlots: 4, turretCap: 6, minionHardCap: 8,
-    shotCap: 420, bulletCap: 600, slashCap: 60, novaCap: 30, zapCap: 40, teleCap: 80, delayCap: 240,
-    minWeaponCd: .07
+    shotCap: 460, bulletCap: 600, slashCap: 70, novaCap: 30, zapCap: 40, teleCap: 80, delayCap: 240,
+    minWeaponCd: .07, relicChance: .22, relicCap: 6,
+    /* Жар */
+    comboWindow: .45, comboMul: .02, comboCap: 99,
+    /* Проклятие */
+    curseChance: .12,
+    /* Эхо-волна */
+    echoEvery: 2, echoHpMul: 1.18, echoR: 160, echoDur: 3, echoDist: 260,
+    /* Петля */
+    loopHp: .06, loopDmg: .04, loopGold: .25,
+    /* Кооп */
+    botReviveR: 52, botReviveTime: 1.6, botDownTime: 12, botR: 14
   },
   CHEATS: [
     { id: 'god',        name: 'Бессмертие (God Mode)', desc: 'Урон по вам не проходит' },
