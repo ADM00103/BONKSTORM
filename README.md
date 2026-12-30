@@ -1,4 +1,4 @@
-# BONKSTORM v3 🌀
+# BONKSTORM v5 🌀 Играть: [https://adm00103.github.io/BONKSTORM/](https://adm00103.github.io/BONKSTORM/)
 
 Браузерный рогалик-выживание с автоатакой (в духе Megabonk / Vampire Survivors).
 Чистые HTML + CSS + JS, Canvas 2D, синтезированный звук. Без сборки и зависимостей.
